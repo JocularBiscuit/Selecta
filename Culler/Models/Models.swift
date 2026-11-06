@@ -111,6 +111,11 @@ struct CardItem: Identifiable, Hashable {
     /// Library.backfillRawFlags); file-based items never use this, their
     /// RAW-ness is already known from rawURL at scan time.
     var assetIsRaw: Bool? = nil
+    /// Position in the Photos library's own order (the order items were
+    /// added; higher = added more recently). Set for album browsing only —
+    /// powers the picker's "Recently Added" sort, which capture dates can't
+    /// express (an old photo saved or AirDropped today is "recent").
+    var addedOrder: Int? = nil
     /// Posting-order number within the open project (nil = unnumbered).
     /// Mirrors ProjectRecord.postOrder while that project is open.
     var postOrder: Int? = nil

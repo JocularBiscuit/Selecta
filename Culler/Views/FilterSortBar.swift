@@ -380,12 +380,16 @@ struct FilterSortBar: View {
     /// direction → flipped → back to the default order (newest first).
     @ViewBuilder
     private var sortOptions: some View {
+        // Inside a project, numbering is the first thing to sort by — it
+        // was easy to miss at the far end of this row.
+        if library.openedProject != nil {
+            cyclingSortOption("Number", key: .postingOrder, firstAscending: true)
+        }
         cyclingSortOption("Time", key: .captureTime, firstAscending: false)
         cyclingSortOption("Name", key: .filename, firstAscending: true)
         cyclingSortOption("Rating", key: .rating, firstAscending: false)
         cyclingSortOption("Type", key: .fileType, firstAscending: true)
         cyclingSortOption("Camera", key: .camera, firstAscending: true)
-        cyclingSortOption("Order", key: .postingOrder, firstAscending: true)
     }
 
     private func cyclingSortOption(_ title: String, key: SortKey, firstAscending: Bool) -> some View {
@@ -417,7 +421,7 @@ struct FilterSortBar: View {
         case .rating: return "Rating"
         case .fileType: return "Type"
         case .camera: return "Camera"
-        case .postingOrder: return "Order"
+        case .postingOrder: return "Number"
         }
     }
 

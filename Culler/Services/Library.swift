@@ -33,6 +33,13 @@ final class Library {
     /// mode) — narrowing a big album down before adding to a project.
     enum GalleryMediaFilter: Equatable { case all, photosOnly, videosOnly }
     enum GalleryRawFilter: Equatable { case all, rawOnly, normalOnly }
+    /// Order of the photo picker: like Photos (newest additions first) or by
+    /// when each photo was taken.
+    enum GallerySort: String, CaseIterable, Equatable {
+        case recentlyAdded = "Recently Added"
+        case dateTaken = "Date Taken"
+    }
+    var gallerySort: GallerySort = .recentlyAdded
     var galleryMediaFilter: GalleryMediaFilter = .all { didSet { pruneSelectionToFiltered() } }
     var galleryRawFilter: GalleryRawFilter = .all {
         didSet {
@@ -169,6 +176,7 @@ final class Library {
         var projectFolder: ProjectFolder
         var galleryMediaFilter: GalleryMediaFilter
         var galleryRawFilter: GalleryRawFilter
+        var gallerySort: GallerySort
         var sortKey: SortKey
         var sortAscending: Bool
     }
@@ -189,6 +197,7 @@ final class Library {
             projectFolder: projectFolder,
             galleryMediaFilter: galleryMediaFilter,
             galleryRawFilter: galleryRawFilter,
+            gallerySort: gallerySort,
             sortKey: sortKey,
             sortAscending: sortAscending
         )
@@ -244,6 +253,17 @@ final class Library {
                 }
             }
             return true
+        }
+        // The picker has its own order (newest first either way); the
+        // culling sort menu doesn't apply there.
+        if browseMode == .select {
+            switch gallerySort {
+            case .recentlyAdded:
+                result.sort { ($0.addedOrder ?? -1, $0.fileDate) > ($1.addedOrder ?? -1, $1.fileDate) }
+            case .dateTaken:
+                result.sort { $0.fileDate > $1.fileDate }
+            }
+            return result
         }
         result.sort { a, b in
             let ordered: Bool
@@ -351,6 +371,22 @@ final class Library {
         try? context.save()
     }
 
+    /// Take photos out of the open project (the photos themselves are never
+    /// touched — they stay in Photos / on the card). Their posting numbers
+    /// go too and the rest of the order closes up; they leave the grid now.
+    func removeFromOpenProject(ids: Set<String>) {
+        guard let project = openedProject, !ids.isEmpty else { return }
+        let numbered = ids.compactMap { id in project.postOrder[id].map { (id, $0) } }
+            .sorted { $0.1 > $1.1 }   // highest first so closing gaps doesn't shift the next
+        for (id, _) in numbered { removePostOrderClosingGap(id: id) }
+        remove(ids: ids, from: project)
+        items.removeAll { ids.contains($0.id) }
+        selection.subtract(ids)
+        rebuildIndex()
+        itemsRevision += 1
+        scanGeneration += 1
+    }
+
     // MARK: Posting order (numbers within the open project)
 
     /// Keep `selectionOrder` in step with `selection`: ids that left the Set
@@ -421,6 +457,51 @@ final class Library {
             order[entry.key] = index + 1
         }
         commitPostOrder(order, to: project)
+    }
+
+    /// Numbered photos of the open project, in posting order.
+    var numberedItems: [CardItem] {
+        items.filter { $0.postOrder != nil }.sorted { $0.postOrder! < $1.postOrder! }
+    }
+
+    /// Tap-to-number: give the photo the next number after the highest in
+    /// use. No-op if it already has one.
+    func appendPostOrder(id: String) {
+        guard let project = openedProject, project.postOrder[id] == nil else { return }
+        var order = project.postOrder
+        order[id] = (order.values.max() ?? 0) + 1
+        commitPostOrder(order, to: project)
+    }
+
+    /// Take a photo out of the order and close the gap it leaves: everything
+    /// after it moves up one, so the sequence stays 1…N.
+    func removePostOrderClosingGap(id: String) {
+        guard let project = openedProject, let removed = project.postOrder[id] else { return }
+        var order = project.postOrder
+        order[id] = nil
+        for (other, number) in order where number > removed { order[other] = number - 1 }
+        commitPostOrder(order, to: project)
+    }
+
+    /// Make `ids` the posting order 1…N (drag-to-reorder). Numbered photos
+    /// not in the list (e.g. from a card that isn't mounted, so not loaded)
+    /// keep their relative order and follow after.
+    func setPostOrderSequence(_ ids: [String]) {
+        guard let project = openedProject else { return }
+        let listed = Set(ids)
+        let rest = project.postOrder
+            .filter { !listed.contains($0.key) }
+            .sorted { $0.value < $1.value }
+            .map(\.key)
+        var order: [String: Int] = [:]
+        for (index, id) in (ids + rest).enumerated() { order[id] = index + 1 }
+        commitPostOrder(order, to: project)
+    }
+
+    /// Remove every number in the open project.
+    func clearAllPostOrder() {
+        guard let project = openedProject else { return }
+        commitPostOrder([:], to: project)
     }
 
     private func commitPostOrder(_ order: [String: Int], to project: ProjectRecord) {
@@ -918,6 +999,26 @@ final class Library {
         }
         try? context.save()
         return merged
+    }
+
+    /// Stored stars/flags/labels applied to items loaded outside an open
+    /// project (e.g. for the all-projects map). Read-only: unlike
+    /// `mergeRecordsMixedOrigin` it never creates records.
+    func withStoredMarks(_ items: [CardItem]) -> [CardItem] {
+        var out = items
+        let groups = Dictionary(grouping: out.indices) { idx in
+            out[idx].id.components(separatedBy: "|").first ?? ""
+        }
+        for (originKey, indices) in groups {
+            let records = fetchRecords(cardKey: originKey)
+            for i in indices {
+                guard let record = records[out[i].baseName.lowercased()] else { continue }
+                out[i].rating = record.rating
+                out[i].flag = record.flag
+                out[i].label = record.label
+            }
+        }
+        return out
     }
 
     /// Same as `mergeRecords`, but for a project's items, which can span

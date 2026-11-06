@@ -8,11 +8,13 @@ A fast photo-culling app for iPhone, in the spirit of Adobe Bridge and Photo Mec
 
 - 🗂️ **Projects.** A project collects the shots you pick for one job: a trip, a shoot, a post. Rename it, sort the overview (recently opened, newest, oldest, name, most photos). Names are unique.
 - 📥 **Two sources.** Browse any Photos album in place (nothing is copied), or open an SD card or folder. RAW+JPEG pairs (`DSC01234.ARW` + `DSC01234.JPG`) show as one shot.
+- 👉 **Swipe to select.** While picking, swipe sideways across photos to select a run of them, like in Photos. Albums open newest-added first (Recently Added), or switch to Date Taken.
 - 🔎 **RAW filter that scales.** In big albums like Recents, the RAW / Normal filter checks the whole album in batches in the background. Results fill in as they're found and are remembered.
+- ➖ **Remove from a project.** Select photos → ⋯ → Remove from Project, or ⋯ in the photo view. Only the project forgets them; the photos stay in Photos or on the card.
 - ⭐ **Cull at speed.** 0–5 stars, pick / reject flags, Lightroom color labels. Swipe up for +1 star, down to reject, sideways to move on. Undo is always one tap away.
 - 👆 **Hold to preview.** Press and hold a thumbnail for a large preview; pinch to zoom into it. It stays open while your finger moves and closes when you let go.
-- 🔢 **Posting order.** Give selected photos numbers (1 = post first). Taking a number that's in use pushes the older photo, and the run after it, one later.
-- 🗺️ **Maps.** Geotagged shots show their spot in Details. Each project has a map of its photos (it follows the current tab and filters), and the projects screen has one map of everything, color-coded by project with chips to show or hide each one. Tap a pin to jump to that shot or project.
+- 🔢 **Posting order.** Tap the 1-2-3 button in a project, then tap photos in the order you'll post them: 1, 2, 3… Tap one again to take it out (the rest close up). **Arrange** shows them as a grid (or list) to drag into a new order, **Preview** plays them as a story you tap through (progress bars, auto-advance, hold to pause) as a carousel post you swipe (4:5, 1:1 or original crop), or as your profile grid after posting, and **Share in Order** sends them off as numbered. Exact numbers can still be set from Select or the photo view, where taking a used number pushes the older photo, and the run after it, one later.
+- 🗺️ **Maps.** Geotagged shots show their spot in Details. Each project has a map of its photos (it follows the current tab and filters), and the projects screen has one map of everything, color-coded by project with chips to show or hide each one. Both maps have a filter row right on the map (All / Picks / Not Picks / Rejects / Numbered, plus minimum stars). Tap a pin to jump to that shot or project.
 - 📤 **Out the door.** Export originals (RAW, JPEG or both) with XMP sidecars for Lightroom, share them, or create a Photos album from a selection.
 - 🔒 **Stays on your phone.** No accounts and no servers. The only network use is Apple's map tiles when you open a map.
 
@@ -22,7 +24,7 @@ A fast photo-culling app for iPhone, in the spirit of Adobe Bridge and Photo Mec
  Projects                    Project grid                Photo view
 ┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐
 │ (?)(⇅)   SELECTA    (+) │ │ ‹ (…)  Summer Trip  Sel │ │ ⌄  ✓    ◎map  ↶  ▥  ⓘ … │
-├─────────────────────────┤ │ All  Picks  Not Picks … │ │ IMG_0111.HEIC  30.03.18 │
+├─────────────────────────┤ │ All Picks Not Picks 123◎│ │ IMG_0111.HEIC  30.03.18 │
 │ ┌────────┐ ┌────────┐   │ │ ★ Rating  ⚑ Flag  ◇ …   │ │ 3 of 40  RAW            │
 │ │ ▣ ▣    │ │ ▣ ▣    │   │ ├─────────────────────────┤ │ ƒ/2.4 · 1/209 s · ISO 16│
 │ │ ▣ ▣    │ │ ▣      │   │ │ ▣  ▣  ▣  ▣              │ │ iPhone 13 · 4032×3024   │
@@ -60,7 +62,10 @@ mindmap
       RGB histogram
       Video playback with sound
     Posting order
-      Numbers per project
+      Tap to number 1, 2, 3
+      Drag to reorder
+      Story and carousel preview
+      Share in order
       Collisions shift later
       Sort by order
     Output

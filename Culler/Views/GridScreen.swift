@@ -32,7 +32,13 @@ struct GridScreen: View {
     /// pan already applied — so a new stroke continues from where it left off.
     @State private var peekPanAnchor: CGSize?
     @State private var showProjectMap = false
+    /// Tap-to-number mode: each tap gives the photo the next posting number.
+    @State private var isNumbering = false
+    /// Photos numbered during this numbering session, for "undo last".
+    @State private var numberedThisSession: [String] = []
+    @State private var showPostingOrder = false
     @State private var showRenameProject = false
+    @State private var showRemoveConfirm = false
     @State private var renameProjectText = ""
     /// Non-nil → the typed name is already used by another project.
     @State private var renameDuplicateName: String?
@@ -50,6 +56,8 @@ struct GridScreen: View {
     /// drag gesture only does anything while this is non-nil.
     @State private var holdOriginID: String?
     @State private var isDragSelecting = false
+    /// Where a hold-free sideways swipe-to-select began (grid space).
+    @State private var swipeStart: CGPoint?
     /// Whether a drag-select paints cells IN or OUT, decided from the first
     /// cell's own state the moment the drag starts.
     @State private var dragSelectTargetState = false
@@ -73,6 +81,18 @@ struct GridScreen: View {
                 .navigationTitle(library.cardName ?? "Selecta")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbarContent }
+                .alert(
+                    "Remove \(library.selection.count) \(library.selection.count == 1 ? "photo" : "photos") from this project?",
+                    isPresented: $showRemoveConfirm
+                ) {
+                    Button("Remove", role: .destructive) {
+                        library.removeFromOpenProject(ids: library.selection)
+                        Haptics.tap()
+                    }
+                    Button("Cancel", role: .cancel) { }
+                } message: {
+                    Text("They stay in your Photos library or on the card — only this project forgets them.")
+                }
                 .alert("Rename Project", isPresented: $showRenameProject) {
                     TextField("Project name", text: $renameProjectText)
                     Button("Rename") { renameOpenedProject() }
@@ -100,7 +120,12 @@ struct GridScreen: View {
                         if library.openedProject != nil {
                             // The map button lives at the end of this row (not
                             // the nav bar, where it squeezed out the title).
-                            ProjectFolderTabs(library: library, onShowMap: { showProjectMap = true })
+                            ProjectFolderTabs(
+                                library: library,
+                                isNumbering: isNumbering,
+                                onToggleNumbering: { setNumbering(!isNumbering) },
+                                onShowMap: { showProjectMap = true }
+                            )
                         }
                         // Picking photos gets its own light filter bar
                         // (photo/video, RAW/normal) instead of the full
@@ -121,6 +146,8 @@ struct GridScreen: View {
                             library: library,
                             onOpenProject: { project in library.openProject(project) }
                         )
+                    } else if isNumbering {
+                        numberingBar
                     } else if library.selectionMode {
                         BatchBar(library: library, showExport: $showExport, onShare: {
                             let picked = library.items.filter { library.selection.contains($0.id) }
@@ -128,6 +155,8 @@ struct GridScreen: View {
                         }, onCreateAlbum: {
                             let picked = library.items.filter { library.selection.contains($0.id) }
                             albumCreationCoordinator.begin(picked)
+                        }, onRemoveFromProject: {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showRemoveConfirm = true }
                         })
                     } else {
                         statusBar
@@ -140,17 +169,16 @@ struct GridScreen: View {
         )) { target in
             LoupeScreen(library: library, startID: target.id, itemIDs: filtered.map(\.id))
         }
-        // Maps what the grid shows (current tab + filters), so the map is
-        // filterable the same way the grid is.
-        .sheet(isPresented: $showProjectMap) {
-            ProjectMapView(
-                title: library.openedProject?.name ?? "Map",
-                items: library.filteredItems,
-                onSelect: { id in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { loupeItemID = id }
-                }
-            )
+        .sheet(isPresented: $showPostingOrder) {
+            PostingOrderSheet(library: library) { items in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { shareCoordinator.begin(items) }
+            }
         }
+        .onChange(of: library.selectionMode) { _, selecting in
+            if selecting { setNumbering(false) }
+        }
+        .onChange(of: library.openedProject?.persistentModelID) { _, _ in setNumbering(false) }
+        .sheet(isPresented: $showProjectMap) { projectMapSheet }
         .sheet(isPresented: $showExport) {
             // From the BatchBar (selection mode) the user means "export the
             // selected shots" — preselect that scope instead of the keepers rule.
@@ -393,7 +421,9 @@ struct GridScreen: View {
                     .onTapGesture {
                         // Gallery selection or multi-select → toggle; otherwise
                         // (culling a project/card) → open the loupe.
-                        if library.isSelectingFromGallery || library.selectionMode {
+                        if isNumbering {
+                            toggleNumber(item)
+                        } else if library.isSelectingFromGallery || library.selectionMode {
                             toggleSelection(item.id)
                         } else {
                             loupeItemID = item.id
@@ -447,7 +477,7 @@ struct GridScreen: View {
         }
         // A held peek owns the finger: no scrolling underneath it (a scroll
         // would also cancel the touch before its lift is seen).
-        .scrollDisabled(peekItemID != nil)
+        .scrollDisabled(peekItemID != nil || isDragSelecting)
         .coordinateSpace(name: gridSpace)
         .onPreferenceChange(CellFrameKey.self) { cellFrames = $0 }
         // A second single-finger gesture on top of the ScrollView's own pan,
@@ -507,6 +537,28 @@ struct GridScreen: View {
     /// set) — for every ordinary scroll/pan touch this is a single nil-check
     /// and nothing more.
     private func handleGridDrag(_ value: DragGesture.Value) {
+        // Swipe-to-select, like Photos: while selecting, a drag that starts
+        // sideways on a photo paints the selection right away — no hold
+        // needed. A mostly-vertical drag is left alone, so it still scrolls.
+        if holdOriginID == nil, !isNumbering,
+           library.selectionMode || library.isSelectingFromGallery {
+            if swipeStart == nil {
+                let dx = abs(value.translation.width), dy = abs(value.translation.height)
+                guard dx >= 12, dx > dy * 1.5 else { return }
+                // Cell frames are only published during a drag-select (see
+                // the .background on each cell), so switch that on first and
+                // resolve the starting photo once they've arrived.
+                swipeStart = value.startLocation
+                peekItemID = nil
+                isDragSelecting = true
+                dragSelectTouchedIDs = []
+                return
+            }
+            guard let start = swipeStart, let startID = cellID(at: start) else { return }
+            holdOriginID = startID
+            dragSelectTargetState = !library.selection.contains(startID)
+            paintDragSelect(startID)
+        }
         guard let originID = holdOriginID else { return }
         // A pinched peek stays up at its zoom: movement pans it instead.
         if peekPinched, peekItemID != nil {
@@ -545,6 +597,7 @@ struct GridScreen: View {
         isDragSelecting = false
         dragSelectTouchedIDs = []
         holdOriginID = nil
+        swipeStart = nil
         freshSelectionEntry = false
         cellFrames = [:]
     }
@@ -579,6 +632,94 @@ struct GridScreen: View {
 
     private var pickCount: Int { library.items.filter { $0.flag == .pick }.count }
     private var rejectCount: Int { library.items.filter { $0.flag == .reject }.count }
+
+    /// All of the project's photos, with the map's own filter row starting
+    /// on the tab the grid had open.
+    private var projectMapSheet: some View {
+        ProjectMapView(
+            title: library.openedProject?.name ?? "Map",
+            items: library.items,
+            onSelect: { id in
+                // A pin the grid's own filters hide can't open in the loupe
+                // (it pages through the filtered list) — clear them first.
+                if !library.filteredItems.contains(where: { $0.id == id }) {
+                    library.clearFilters()
+                    library.projectFolder = .all
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { loupeItemID = id }
+            },
+            filter: MapFilter(folder: library.projectFolder)
+        )
+    }
+
+    // MARK: Numbering (posting order)
+
+    private func setNumbering(_ on: Bool) {
+        guard isNumbering != on else { return }
+        isNumbering = on
+        numberedThisSession = []
+        if on {
+            library.selectionMode = false
+            library.selection.removeAll()
+        }
+    }
+
+    /// Tap in numbering mode: unnumbered → next number; numbered → out of the
+    /// order, with the rest closing up.
+    private func toggleNumber(_ item: CardItem) {
+        if item.postOrder != nil {
+            library.removePostOrderClosingGap(id: item.id)
+            numberedThisSession.removeAll { $0 == item.id }
+        } else {
+            library.appendPostOrder(id: item.id)
+            numberedThisSession.append(item.id)
+        }
+        Haptics.tap()
+    }
+
+    private var numberingBar: some View {
+        VStack(spacing: 0) {
+            Theme.hairline.frame(height: 1)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Tap in posting order")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Text(verbatim: "Next: \(library.nextFreePostOrder) · tap again to remove")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    if let last = numberedThisSession.popLast() {
+                        library.removePostOrderClosingGap(id: last)
+                        Haptics.tap()
+                    }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .frame(width: 34, height: 34)
+                }
+                .disabled(numberedThisSession.isEmpty)
+                .accessibilityLabel("Undo last number")
+                Button { showPostingOrder = true } label: {
+                    Text("Arrange")
+                        .font(.subheadline.weight(.semibold))
+                }
+                Button { setNumbering(false) } label: {
+                    Text("Done")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(Theme.accent, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .tint(Theme.accent)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+        }
+        .background(Theme.surface)
+    }
 
     private var statusBar: some View {
         VStack(spacing: 0) {
@@ -777,6 +918,9 @@ struct GridScreen: View {
                             Label("Switch Project…", systemImage: "folder")
                         }
                         if let project = library.openedProject {
+                            Button { showPostingOrder = true } label: {
+                                Label("Posting Order…", systemImage: "list.number")
+                            }
                             Button {
                                 renameProjectText = project.name
                                 showRenameProject = true
@@ -938,15 +1082,28 @@ struct SourceSelectBar: View {
 /// project is open.
 struct ProjectFolderTabs: View {
     @Bindable var library: Library
+    var isNumbering = false
+    var onToggleNumbering: (() -> Void)? = nil
     var onShowMap: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 6) {
-            tab("All Photos", folder: .all)
+            tab("All", folder: .all)
             tab("Picks", folder: .picks)
             tab("Not Picks", folder: .notPicks)
             tab("Rejects", folder: .rejects)
             Spacer(minLength: 0)
+            if let onToggleNumbering {
+                Button(action: onToggleNumbering) {
+                    Image(systemName: "list.number")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(isNumbering ? Color.black : Theme.textSecondary)
+                        .frame(width: 32, height: 28)
+                        .background(isNumbering ? Theme.accent : Theme.surfaceElevated, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isNumbering ? "Stop numbering" : "Number photos")
+            }
             if let onShowMap {
                 Button(action: onShowMap) {
                     Image(systemName: "map")
@@ -995,14 +1152,31 @@ struct GallerySelectFilterBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            mediaChip("All", filter: .all)
-            mediaChip("Photos", filter: .photosOnly)
-            mediaChip("Videos", filter: .videosOnly)
-            Theme.hairline.frame(width: 1, height: 18).padding(.horizontal, 2)
-            rawChip("All", filter: .all)
-            rawChip("RAW", filter: .rawOnly)
-            rawChip("Normal", filter: .normalOnly)
-            Spacer(minLength: 0)
+            // Chips scroll if the screen is narrow, rather than squeezing
+            // their labels onto two lines; the order menu stays pinned right.
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    mediaChip("All", filter: .all)
+                    mediaChip("Photos", filter: .photosOnly)
+                    mediaChip("Videos", filter: .videosOnly)
+                    Theme.hairline.frame(width: 1, height: 18).padding(.horizontal, 2)
+                    rawChip("All", filter: .all)
+                    rawChip("RAW", filter: .rawOnly)
+                    rawChip("Normal", filter: .normalOnly)
+                }
+            }
+            Menu {
+                Picker("Order", selection: $library.gallerySort) {
+                    ForEach(Library.GallerySort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+            } label: {
+                Image(systemName: library.gallerySort == .recentlyAdded ? "clock.arrow.circlepath" : "calendar")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 30, height: 28)
+                    .background(Theme.surfaceElevated, in: Capsule())
+            }
+            .accessibilityLabel("Order: \(library.gallerySort.rawValue)")
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
@@ -1019,6 +1193,8 @@ struct GallerySelectFilterBar: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(active ? Color.black : Theme.textSecondary)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(active ? Theme.accent : Theme.surfaceElevated, in: Capsule())
@@ -1034,6 +1210,8 @@ struct GallerySelectFilterBar: View {
         } label: {
             Text(title)
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(active ? Color.black : Theme.textSecondary)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(active ? Theme.rawBadge : Theme.surfaceElevated, in: Capsule())
@@ -1052,6 +1230,9 @@ struct BatchBar: View {
     @Binding var showExport: Bool
     var onShare: () -> Void = {}
     var onCreateAlbum: () -> Void = {}
+    /// Asks the screen to confirm removing the selection from the project
+    /// (dialogs attached inside this bar don't present).
+    var onRemoveFromProject: () -> Void = {}
 
     @State private var showNewProjectAlert = false
     @State private var newProjectName = ""
@@ -1112,8 +1293,18 @@ struct BatchBar: View {
                         Button { showExport = true } label: {
                             Label("Export to folder…", systemImage: "folder")
                         }
+                        if library.openedProject != nil {
+                            Divider()
+                            Button(role: .destructive) {
+                                // Let the menu finish closing first, or the
+                                // dialog is dropped.
+                                onRemoveFromProject()
+                            } label: {
+                                Label("Remove \(library.selection.count) from Project…", systemImage: "minus.circle")
+                            }
+                        }
                     } label: {
-                        Image(systemName: "square.and.arrow.up")
+                        Image(systemName: "ellipsis.circle")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(library.selection.isEmpty ? Theme.textTertiary : Theme.textPrimary)
                             .frame(width: 44, height: 44)
@@ -1125,6 +1316,7 @@ struct BatchBar: View {
             }
             .padding(.horizontal, 10)
         }
+
         .background(Theme.surface)
         .alert("New Project", isPresented: $showNewProjectAlert) {
             TextField("Name", text: $newProjectName)

@@ -16,7 +16,15 @@ import AVFoundation
 struct LoupeScreen: View {
     @Bindable var library: Library
     let startID: String
-    let itemIDs: [String]   // snapshot of the filtered order at open time
+    /// Snapshot of the filtered order at open time; shrinks when a photo is
+    /// removed from the project here.
+    @State private var itemIDs: [String]
+
+    init(library: Library, startID: String, itemIDs: [String]) {
+        self.library = library
+        self.startID = startID
+        _itemIDs = State(initialValue: itemIDs)
+    }
 
     @Environment(\.dismiss) private var dismiss
     @AppStorage(SettingsKeys.histogramVisible) private var histogramVisible = false
@@ -30,6 +38,7 @@ struct LoupeScreen: View {
     @State private var chromeVisible = true
     @State private var showInfo = false
     @State private var showProjectMap = false
+    @State private var confirmRemove = false
     @State private var histogram: HistogramData?
     @State private var metaCache: [String: ImageMeta] = [:]
     @State private var sizeCache: [String: Int64] = [:]   // video file sizes
@@ -236,6 +245,12 @@ struct LoupeScreen: View {
         }
         .onAppear {
             index = itemIDs.firstIndex(of: startID) ?? 0
+        }
+        .alert("Remove this photo from the project?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive) { removeCurrentFromProject() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("It stays in your Photos library or on the card.")
         }
         .sheet(isPresented: $showProjectMap) {
             ProjectMapView(
@@ -636,9 +651,18 @@ struct LoupeScreen: View {
                     } label: {
                         Label("Add to Project", systemImage: "folder.badge.plus")
                     }
+                    if library.openedProject != nil {
+                        Divider()
+                        Button(role: .destructive) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { confirmRemove = true }
+                        } label: {
+                            Label("Remove from Project…", systemImage: "minus.circle")
+                        }
+                    }
                 } label: {
                     ghostCircle("ellipsis")
                 }
+
             }
         }
         .padding(.horizontal, 10)
@@ -670,6 +694,17 @@ struct LoupeScreen: View {
         }
         return Text(name).foregroundColor(Theme.textPrimary)
             + Text("  \(shortDate)").foregroundColor(Theme.textSecondary)
+    }
+
+    /// Takes the shown photo out of the project and moves on to the next
+    /// one (or the previous, at the end); closes when none are left.
+    private func removeCurrentFromProject() {
+        guard let id = currentID else { return }
+        library.removeFromOpenProject(ids: [id])
+        Haptics.tap()
+        itemIDs.removeAll { $0 == id }
+        if itemIDs.isEmpty { dismiss(); return }
+        index = min(index, itemIDs.count - 1)
     }
 
     private func ghostButton(

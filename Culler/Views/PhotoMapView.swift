@@ -95,6 +95,111 @@ extension GeoPoint {
     }
 }
 
+// MARK: - Map filters
+
+/// What the map's filter row narrows pins to: a flag/number scope plus a
+/// minimum star rating. Applied to the photos' own marks.
+struct MapFilter: Hashable {
+    enum Scope: String, CaseIterable, Identifiable {
+        case all = "All"
+        case picks = "Picks"
+        case notPicks = "Not Picks"
+        case rejects = "Rejects"
+        case numbered = "Numbered"
+        var id: String { rawValue }
+    }
+    var scope: Scope = .all
+    var minStars = 0
+
+    var isActive: Bool { scope != .all || minStars > 0 }
+
+    func matches(_ item: CardItem, number: Int?) -> Bool {
+        guard item.rating >= minStars else { return false }
+        switch scope {
+        case .all: return true
+        case .picks: return item.flag == .pick
+        case .notPicks: return item.flag != .pick
+        case .rejects: return item.flag == .reject
+        case .numbered: return number != nil
+        }
+    }
+
+    /// Starts the map on whatever tab the grid had open.
+    init(folder: Library.ProjectFolder = .all) {
+        switch folder {
+        case .all: scope = .all
+        case .picks: scope = .picks
+        case .notPicks: scope = .notPicks
+        case .rejects: scope = .rejects
+        }
+    }
+}
+
+/// Always-visible filter row for the maps: scope chips + a stars menu.
+struct MapFilterBar: View {
+    @Binding var filter: MapFilter
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(MapFilter.Scope.allCases) { scope in
+                    let active = filter.scope == scope
+                    Button {
+                        filter.scope = scope
+                        Haptics.tap()
+                    } label: {
+                        Text(scope.rawValue)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(active ? Color.black : Theme.textSecondary)
+                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .background(active ? Theme.accent : Theme.surfaceElevated, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Menu {
+                    Picker("Minimum stars", selection: $filter.minStars) {
+                        Text("Any rating").tag(0)
+                        ForEach(1...5, id: \.self) { n in
+                            Text(String(repeating: "★", count: n) + (n < 5 ? " or more" : "")).tag(n)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: filter.minStars > 0 ? "star.fill" : "star")
+                        Text(filter.minStars > 0 ? "≥\(filter.minStars)" : "Stars")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(filter.minStars > 0 ? Color.black : Theme.textSecondary)
+                    .padding(.horizontal, 11).padding(.vertical, 6)
+                    .background(filter.minStars > 0 ? Theme.star : Theme.surfaceElevated, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Theme.hairline.frame(height: 1) }
+    }
+}
+
+/// Shown on a map when filters leave nothing to pin.
+private struct NoMatchingPins: View {
+    var onReset: () -> Void
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .font(.system(size: 34, weight: .light))
+                .foregroundStyle(Theme.textTertiary)
+            Text("No photos match this filter")
+                .font(.headline)
+                .foregroundStyle(Theme.textPrimary)
+            Button("Show all", action: onReset)
+                .tint(Theme.accent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 // MARK: - One photo's location (Details sheet)
 
 /// Small map with a pin, the coordinates, and an "Open in Maps" link.
@@ -146,11 +251,21 @@ struct ProjectMapView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var located: [LocatedPhoto]?
+    @State var filter = MapFilter()
+
+    /// Pins left after the filter row (marks are read live from the items
+    /// passed in, numbers from each item's postOrder).
+    private var shownPins: [LocatedPhoto] {
+        (located ?? []).filter { filter.matches($0.item, number: $0.item.postOrder) }
+    }
 
     var body: some View {
         NavigationStack {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                MapFilterBar(filter: $filter)
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
                 .background(Theme.bg)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -182,9 +297,12 @@ struct ProjectMapView: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }
+            } else if shownPins.isEmpty {
+                NoMatchingPins { filter = MapFilter() }
             } else {
-                Map(initialPosition: fittedCamera(located.map(\.point))) {
-                    ForEach(located) { photo in
+                let shown = shownPins
+                Map(initialPosition: fittedCamera(shown.map(\.point))) {
+                    ForEach(shown) { photo in
                         Annotation("", coordinate: photo.point.clCoordinate) {
                             MapThumb(item: photo.item)
                                 .onTapGesture {
@@ -194,8 +312,11 @@ struct ProjectMapView: View {
                         }
                     }
                 }
+                .id(filter)   // refit the camera to what the filter shows
                 .overlay(alignment: .bottom) {
-                    Text(verbatim: "\(located.count) of \(items.count) \(items.count == 1 ? "photo has" : "photos have") a location")
+                    Text(verbatim: filter.isActive
+                         ? "\(shown.count) of \(located.count) located \(located.count == 1 ? "photo matches" : "photos match")"
+                         : "\(located.count) of \(items.count) \(items.count == 1 ? "photo has" : "photos have") a location")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -249,7 +370,11 @@ private struct MapThumb: View {
 /// opens its project.
 struct AllProjectsMapView: View {
     let projects: [ProjectRecord]
+    /// Applies stored stars/flags to items loaded for the map (projects
+    /// that aren't open don't have their marks in memory).
+    var annotate: ([CardItem]) -> [CardItem] = { $0 }
     var onOpenProject: (ProjectRecord) -> Void
+    @State private var filter = MapFilter()
 
     @Environment(\.dismiss) private var dismiss
     @State private var pins: [ProjectPin]?
@@ -273,6 +398,8 @@ struct AllProjectsMapView: View {
         let projectKey: PersistentIdentifierKey
         let item: CardItem
         let point: GeoPoint
+        /// Posting number within this pin's project, if any.
+        let number: Int?
     }
 
     /// Hashable stand-in for a project's identity.
@@ -288,13 +415,16 @@ struct AllProjectsMapView: View {
     }
 
     private var visiblePins: [ProjectPin] {
-        (pins ?? []).filter { !hidden.contains($0.projectKey) }
+        (pins ?? []).filter { pin in
+            !hidden.contains(pin.projectKey) && filter.matches(pin.item, number: pin.number)
+        }
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 chipBar
+                MapFilterBar(filter: $filter)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -382,6 +512,11 @@ struct AllProjectsMapView: View {
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }
+            } else if visiblePins.isEmpty {
+                NoMatchingPins {
+                    filter = MapFilter()
+                    hidden = []
+                }
             } else {
                 let shown = visiblePins
                 // Thumbnails for a manageable number of pins; colored dots
@@ -404,7 +539,7 @@ struct AllProjectsMapView: View {
                         }
                     }
                 }
-                .id(hidden)   // refit the camera to whatever is shown
+                .id("\(hidden.sorted())|\(filter.scope.rawValue)|\(filter.minStars)")   // refit to what's shown
                 .overlay(alignment: .bottom) {
                     VStack(spacing: 4) {
                         Text(verbatim: "\(shown.count) \(shown.count == 1 ? "photo" : "photos") with a location · tap one to open its project")
@@ -443,11 +578,13 @@ struct AllProjectsMapView: View {
     private func load() async {
         let prefix = "photoslib|"
         var assetIDsByProject: [(PersistentIdentifierKey, [String])] = []
+        var numbersByProject: [PersistentIdentifierKey: [String: Int]] = [:]
         var cardOnly = 0
         for project in projects {
             let photoIDs = project.itemIDs.filter { $0.hasPrefix(prefix) }
             cardOnly += project.itemIDs.count - photoIDs.count
             assetIDsByProject.append((key(project), photoIDs.map { String($0.dropFirst(prefix.count)) }))
+            numbersByProject[key(project)] = project.postOrder
         }
         let allAssetIDs = Array(Set(assetIDsByProject.flatMap(\.1)))
 
@@ -462,7 +599,7 @@ struct AllProjectsMapView: View {
             }
             return found
         }.value
-        let items = await PhotoLibrarySource.shared.loadAssets(lowercasedLocalIDs: Array(points.keys))
+        let items = annotate(await PhotoLibrarySource.shared.loadAssets(lowercasedLocalIDs: Array(points.keys)))
         var itemByAsset: [String: CardItem] = [:]
         for item in items { itemByAsset[String(item.id.dropFirst(prefix.count))] = item }
 
@@ -470,7 +607,13 @@ struct AllProjectsMapView: View {
         for (projectKey, assetIDs) in assetIDsByProject {
             for assetID in assetIDs {
                 guard let point = points[assetID], let item = itemByAsset[assetID] else { continue }
-                result.append(ProjectPin(id: projectKey + "#" + assetID, projectKey: projectKey, item: item, point: point))
+                result.append(ProjectPin(
+                    id: projectKey + "#" + assetID,
+                    projectKey: projectKey,
+                    item: item,
+                    point: point,
+                    number: numbersByProject[projectKey]?[prefix + assetID]
+                ))
             }
         }
         cardOnlyCount = cardOnly

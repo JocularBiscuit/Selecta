@@ -266,4 +266,59 @@ final class PostOrderTests: XCTestCase {
         // Opened most recently wins; never-opened ones fall back to creation.
         XCTAssertEqual(ProjectSort.recentlyOpened.sorted(all).map(\.name), ["Post", "Zed", "alpha"])
     }
+
+    // MARK: Tap-to-number and reordering
+
+    private func numbers(_ library: Library, _ names: [String]) -> [Int?] {
+        names.map { library.item(id: id($0))?.postOrder }
+    }
+
+    func testTapToNumberAppendsInTapOrderAndIgnoresRepeats() throws {
+        let (library, _) = try makeLibrary(photos: ["A", "B", "C"])
+        library.appendPostOrder(id: id("C"))
+        library.appendPostOrder(id: id("A"))
+        library.appendPostOrder(id: id("C"))   // already numbered → unchanged
+        XCTAssertEqual(numbers(library, ["A", "B", "C"]), [2, nil, 1])
+        XCTAssertEqual(library.numberedItems.map(\.baseName), ["C", "A"])
+    }
+
+    func testRemovingClosesTheGap() throws {
+        let (library, project) = try makeLibrary(photos: ["A", "B", "C", "D"])
+        for name in ["A", "B", "C", "D"] { library.appendPostOrder(id: id(name)) }
+        library.removePostOrderClosingGap(id: id("B"))
+        XCTAssertEqual(numbers(library, ["A", "B", "C", "D"]), [1, nil, 2, 3])
+        XCTAssertEqual(project.postOrder.count, 3)
+    }
+
+    func testReorderSetsOneToNAndKeepsUnlistedAfter() throws {
+        let (library, project) = try makeLibrary(photos: ["A", "B", "C"])
+        for name in ["A", "B", "C"] { library.appendPostOrder(id: id(name)) }
+        // A numbered photo that isn't loaded (its card isn't mounted).
+        project.postOrder["offline|x"] = 2
+        library.setPostOrderSequence([id("C"), id("A"), id("B")])
+        XCTAssertEqual(numbers(library, ["A", "B", "C"]), [2, 3, 1])
+        XCTAssertEqual(project.postOrder["offline|x"], 4)
+    }
+
+    func testClearAll() throws {
+        let (library, project) = try makeLibrary(photos: ["A", "B"])
+        library.appendPostOrder(id: id("A"))
+        library.appendPostOrder(id: id("B"))
+        library.clearAllPostOrder()
+        XCTAssertTrue(project.postOrder.isEmpty)
+        XCTAssertTrue(library.numberedItems.isEmpty)
+    }
+
+    // MARK: Removing photos from the project
+
+    func testRemoveFromProjectDropsItemsAndClosesNumbering() throws {
+        let (library, project) = try makeLibrary(photos: ["A", "B", "C"])
+        for name in ["A", "B", "C"] { library.appendPostOrder(id: id(name)) }
+        library.selection = [id("A"), id("B")]
+        library.removeFromOpenProject(ids: [id("A")])
+        XCTAssertFalse(project.itemIDs.contains(id("A")))
+        XCTAssertNil(library.item(id: id("A")))
+        XCTAssertEqual(library.selection, [id("B")])
+        XCTAssertEqual(project.postOrder, [id("B"): 1, id("C"): 2])
+    }
 }

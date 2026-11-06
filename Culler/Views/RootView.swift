@@ -154,7 +154,7 @@ struct ProjectsHomeView: View {
         .onChange(of: library.scanGeneration) { _, _ in reload() }
         .onChange(of: projectSort) { _, _ in reload() }
         .sheet(isPresented: $showAllProjectsMap) {
-            AllProjectsMapView(projects: projects) { project in
+            AllProjectsMapView(projects: projects, annotate: { library.withStoredMarks($0) }) { project in
                 presentAfterDismiss { library.openProject(project) }
             }
         }

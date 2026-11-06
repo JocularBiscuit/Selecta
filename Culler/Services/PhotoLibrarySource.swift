@@ -89,15 +89,20 @@ final class PhotoLibrarySource {
 
         let options = PHFetchOptions()
         options.predicate = Self.mediaPredicate()
-        // Newest first — matches the app-wide default order.
-        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        // No sort descriptor on purpose: PhotoKit then returns the album's
+        // own order — for Recents / the library that's the order photos were
+        // ADDED (what Photos itself shows), for a user album its arrangement.
+        // That position becomes `addedOrder`; capture date stays in fileDate.
         let fetched = PHAsset.fetchAssets(in: collection, options: options)
 
         var items: [CardItem] = []
         items.reserveCapacity(fetched.count)
-        fetched.enumerateObjects { asset, _, _ in
-            items.append(Self.makeItem(from: asset))
+        fetched.enumerateObjects { asset, index, _ in
+            var item = Self.makeItem(from: asset)
+            item.addedOrder = index
+            items.append(item)
         }
+        items.reverse()   // most recently added first
         return (collection.localizedTitle ?? "Album", items)
     }
 
