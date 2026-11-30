@@ -10,7 +10,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     CODE_SIGN_STYLE: Automatic
-    # Daniel Wollschläger's Apple Developer team (from the signing certificate).
+    # Apple Developer team used for code signing.
     DEVELOPMENT_TEAM: 8LV3888LLM
 targets:
   Culler:

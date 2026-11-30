@@ -1,4 +1,10 @@
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Selecta app icon">
+</p>
+
 # 📸 Selecta
+
+> 🖥️ A separate macOS version lives at [SelectaMac](https://github.com/JocularBiscuit/SelectaMac) (its own project, no sync between the two).
 
 A fast photo-culling app for iPhone, in the spirit of Adobe Bridge and Photo Mechanic. Gather shots from your **Photos library** or straight off an **SD card**, rate and flag them at speed, put the keepers in posting order, and hand the untouched originals on to Lightroom, Photos or a share sheet.
 
@@ -11,10 +17,13 @@ A fast photo-culling app for iPhone, in the spirit of Adobe Bridge and Photo Mec
 - 👉 **Swipe to select.** While picking, swipe sideways across photos to select a run of them, like in Photos. Albums open newest-added first (Recently Added), or switch to Date Taken.
 - 🔎 **RAW filter that scales.** In big albums like Recents, the RAW / Normal filter checks the whole album in batches in the background. Results fill in as they're found and are remembered.
 - ➖ **Remove from a project.** Select photos → ⋯ → Remove from Project, or ⋯ in the photo view. Only the project forgets them; the photos stay in Photos or on the card.
-- ⭐ **Cull at speed.** 0–5 stars, pick / reject flags, Lightroom color labels. Swipe up for +1 star, down to reject, sideways to move on. Undo is always one tap away.
+- ⭐ **Cull at speed.** 0–5 stars, pick / reject flags, Lightroom color labels. Swipe up for +1 star, down to reject, sideways to move on. Undo is always one tap away. Tabs split the project into All, Picks, Not Picks and Rejects.
 - 👆 **Hold to preview.** Press and hold a thumbnail for a large preview; pinch to zoom into it. It stays open while your finger moves and closes when you let go.
-- 🔢 **Posting order.** Tap the 1-2-3 button in a project, then tap photos in the order you'll post them: 1, 2, 3… Tap one again to take it out (the rest close up). **Arrange** shows them as a grid (or list) to drag into a new order, **Preview** plays them as a story you tap through (progress bars, auto-advance, hold to pause) as a carousel post you swipe (4:5, 1:1 or original crop), or as your profile grid after posting, and **Share in Order** sends them off as numbered. Exact numbers can still be set from Select or the photo view, where taking a used number pushes the older photo, and the run after it, one later.
-- 🗺️ **Maps.** Geotagged shots show their spot in Details. Each project has a map of its photos (it follows the current tab and filters), and the projects screen has one map of everything, color-coded by project with chips to show or hide each one. Both maps have a filter row right on the map (All / Picks / Not Picks / Rejects / Numbered, plus minimum stars). Tap a pin to jump to that shot or project.
+- 🔢 **Posting order.** Tap the 1-2-3 button in a project, then tap photos in the order you'll post them: 1, 2, 3… Tap one again to take it out (the rest close up), or undo the last number. Sort the grid by **Number** to see the run in order.
+- 🧩 **Arrange.** Lay the numbered photos out as a **Grid** or a **List**. In the grid, hold a photo and drag it between two others to slot it in; in the list, drag ≡. ⊖ takes a photo out of the order and the rest move up.
+- ▶️ **Preview.** Rehearse the order before you post: **Story** (tap through, progress bars, auto-advance, hold to pause), **Post** (a swipeable carousel in 4:5, 1:1 or original crop) or **Grid** (your profile after posting, last one top-left). Nothing is posted.
+- 📲 **Share in order.** Hands the numbered photos to the share sheet in posting order. Exact numbers can still be set from Select or the photo view (# menu: Set Number, Clear, Close Gaps); taking a used number pushes the older photo, and the run right after it, one later.
+- 🗺️ **Maps.** Geotagged shots show their spot in Details. Each project has a map of its photos (it follows the current tab and filters), and the projects screen has one map of everything, color-coded by project with chips to show or hide each one. Both maps have a filter row right on the map: All / Picks / Not Picks / Rejects / Numbered, plus a minimum star rating. Tap a pin to jump to that shot or project.
 - 📤 **Out the door.** Export originals (RAW, JPEG or both) with XMP sidecars for Lightroom, share them, or create a Photos album from a selection.
 - 🔒 **Stays on your phone.** No accounts and no servers. The only network use is Apple's map tiles when you open a map.
 
@@ -34,6 +43,20 @@ A fast photo-culling app for iPhone, in the spirit of Adobe Bridge and Photo Mec
 │                         │ │ hold   = big preview    │ │ ⚑ Pick ⊗ Reject ☆☆☆☆☆   │
 │ ⇅ sort · … rename/delete│ │ pinch  = thumbnail size │ │ ▣ ▣ ▣ ▣  filmstrip      │
 └─────────────────────────┘ └─────────────────────────┘ └─────────────────────────┘
+
+ Arrange                     Preview                     Map
+┌─────────────────────────┐ ┌─────────────────────────┐ ┌─────────────────────────┐
+│ Clear All  Order   Done │ │ ━━━━ ━━━━ ──── ────     │ │ ‹      Summer Trip      │
+│ [ Grid | List ]         │ │ Summer Trip    2 of 4   │ │ All Picks Rejects  ★≥3  │
+├─────────────────────────┤ │    ┌───────────────┐    │ ├─────────────────────────┤
+│ ①⊖ ②⊖ ③⊖                │ │    │               │    │ │     ·  ●      ·         │
+│ ④⊖ ⑤⊖ ⑥⊖                │ │    │     photo     │    │ │        ●  ●             │
+│                         │ │    │               │    │ │  ·         ●            │
+│ hold + drag between two │ │    └───────────────┘    │ │                         │
+│ ⊖ = take out of order   │ │ tap = next · hold=pause │ │ tap a pin = open photo  │
+├─────────────────────────┤ ├─────────────────────────┤ ├─────────────────────────┤
+│ ▶ Preview  ⇪ Share 6 ↗  │ │ [Story|Post|Grid]  Done │ │ ◎ follows tab + filters │
+└─────────────────────────┘ └─────────────────────────┘ └─────────────────────────┘
 ```
 
 ### Feature map
@@ -45,16 +68,18 @@ mindmap
       Rename, unique names
       Sort overview
       Photo count and collage
+      Remove photos from a project
     Sources
       Photos albums in place
+      Recently Added or Date Taken
       SD card or folder
-      RAW and Normal filters
+      RAW filter, batch scan
       Photos and Videos filters
     Culling
       Stars, flags, color labels
       Swipe gestures and undo
       Hold to preview with zoom
-      Drag to select many
+      Swipe to select many
       Picks, Not Picks, Rejects tabs
     Photo view
       Info box with camera and resolution
@@ -63,18 +88,20 @@ mindmap
       Video playback with sound
     Posting order
       Tap to number 1, 2, 3
-      Drag to reorder
-      Story and carousel preview
+      Arrange as grid or list
+      Story, Post and Grid preview
       Share in order
       Collisions shift later
-      Sort by order
+      Sort by Number
+    Maps
+      Project map
+      All-projects map, color-coded
+      Filter row and min stars
     Output
       Byte-for-byte export
       XMP sidecars for Lightroom
       Share sheet
       New Photos album
-      Project map
-      All-projects map, color-coded
 ```
 
 ## How a project flows
@@ -90,9 +117,10 @@ flowchart LR
     F --> G["Cull<br/>stars, flags, labels"]
     G --> H["Picks / Not Picks /<br/>Rejects tabs"]
     H --> I["Number in<br/>posting order"]
-    I --> J{"Hand off"}
+    I --> P["Arrange and<br/>preview"]
+    P --> J{"Hand off"}
     J -->|"Export"| K["Originals + XMP<br/>to Files / Lightroom"]
-    J -->|"Share"| L["Share sheet"]
+    J -->|"Share"| L["Share sheet<br/>in order"]
     J -->|"Album"| M["New Photos album"]
 ```
 
@@ -106,6 +134,16 @@ place N at 2
 after:    A=1   N=2   B=3   C=4   E=5      (B and C moved; the gap at 4 absorbed it)
 ```
 
+## Where your data lives
+
+| What | Where |
+|---|---|
+| 🖼️ Originals | Untouched, in place: in Photos or on the card / folder. Never moved, re-encoded or deleted; copied only when you export. |
+| ⭐ Ratings, flags, labels | SwiftData on the phone. For card and folder photos, stars and color labels also go into `.xmp` sidecars next to the files (can be turned off in Settings). |
+| 🔢 Posting order | Per project, in SwiftData. A photo can have a different number in each project. |
+| 🗂️ Projects | SwiftData: membership, name, sort, last opened. Removing a photo only drops it from the project. |
+| 📷 Photos library | Read only. Nothing is written into it, unless you choose Create Album or Export's add-to-album option. |
+
 ## How it's built
 
 ```mermaid
@@ -115,6 +153,7 @@ flowchart TB
       G["GridScreen<br/>grid, tabs, filters, peek"]
       L["LoupeScreen<br/>photo view, details"]
       M["PhotoMapView<br/>maps"]
+      PO["PostOrderMenu + PostPreviewView<br/>arrange, preview"]
     end
     subgraph Model["Library (@Observable)"]
       LIB["items, filters, selection,<br/>ratings, undo, posting order"]
@@ -131,6 +170,7 @@ flowchart TB
     R --> LIB
     G --> LIB
     L --> LIB
+    PO --> LIB
     M --> PK
     LIB <--> SD
     LIB --> XMP
@@ -148,8 +188,9 @@ Culler/
                   ThumbnailStore (previews + EXIF/GPS), ExportManager, XMP,
                   ShareService, Histogram
   Views/          RootView, GridScreen, LoupeScreen, PhotoMapView,
-                  FilterSortBar, PostOrderMenu, ExportSheet, Settings
-CullerTests/      unit tests: pairing, filters, posting order, projects, GPS
+                  FilterSortBar, PostOrderMenu (Arrange), PostPreviewView,
+                  ExportSheet, ProjectsSheet, Settings
+CullerTests/      106 unit tests: pairing, filters, posting order, projects, GPS, XMP
 Scripts/          deploy-to-iphone.sh
 project.yml       XcodeGen manifest (the .xcodeproj is generated)
 ```
