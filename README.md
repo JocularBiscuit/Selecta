@@ -61,68 +61,17 @@ A fast photo-culling app for iPhone, in the spirit of Adobe Bridge and Photo Mec
 
 ### Feature map
 
-```mermaid
-mindmap
-  root((Selecta))
-    Projects
-      Rename, unique names
-      Sort overview
-      Photo count and collage
-      Remove photos from a project
-    Sources
-      Photos albums in place
-      Recently Added or Date Taken
-      SD card or folder
-      RAW filter, batch scan
-      Photos and Videos filters
-    Culling
-      Stars, flags, color labels
-      Swipe gestures and undo
-      Hold to preview with zoom
-      Swipe to select many
-      Picks, Not Picks, Rejects tabs
-    Photo view
-      Info box with camera and resolution
-      Details with location map
-      RGB histogram
-      Video playback with sound
-    Posting order
-      Tap to number 1, 2, 3
-      Arrange as grid or list
-      Story, Post and Grid preview
-      Share in order
-      Collisions shift later
-      Sort by Number
-    Maps
-      Project map
-      All-projects map, color-coded
-      Filter row and min stars
-    Output
-      Byte-for-byte export
-      XMP sidecars for Lightroom
-      Share sheet
-      New Photos album
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/features-dark.svg">
+  <img src="docs/diagrams/features-light.svg" alt="Feature map" width="100%">
+</picture>
 
 ## How a project flows
 
-```mermaid
-flowchart LR
-    A["New project"] --> B{"Add photos"}
-    B -->|"Photos library"| C["Browse an album<br/>filter RAW / Normal,<br/>photos / videos"]
-    B -->|"Card or folder"| D["Pick a folder<br/>RAW+JPEG paired"]
-    C --> E["Tap or drag<br/>to select"]
-    D --> E
-    E --> F["Project grid"]
-    F --> G["Cull<br/>stars, flags, labels"]
-    G --> H["Picks / Not Picks /<br/>Rejects tabs"]
-    H --> I["Number in<br/>posting order"]
-    I --> P["Arrange and<br/>preview"]
-    P --> J{"Hand off"}
-    J -->|"Export"| K["Originals + XMP<br/>to Files / Lightroom"]
-    J -->|"Share"| L["Share sheet<br/>in order"]
-    J -->|"Album"| M["New Photos album"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/flow-dark.svg">
+  <img src="docs/diagrams/flow-light.svg" alt="How a project flows" width="100%">
+</picture>
 
 ### Posting order, by example
 
@@ -146,39 +95,10 @@ after:    A=1   N=2   B=3   C=4   E=5      (B and C moved; the gap at 4 absorbed
 
 ## How it's built
 
-```mermaid
-flowchart TB
-    subgraph Views["SwiftUI views"]
-      R["RootView<br/>project overview"]
-      G["GridScreen<br/>grid, tabs, filters, peek"]
-      L["LoupeScreen<br/>photo view, details"]
-      M["PhotoMapView<br/>maps"]
-      PO["PostOrderMenu + PostPreviewView<br/>arrange, preview"]
-    end
-    subgraph Model["Library (@Observable)"]
-      LIB["items, filters, selection,<br/>ratings, undo, posting order"]
-    end
-    subgraph Storage["On device"]
-      SD[("SwiftData<br/>ratings, projects, sessions")]
-      XMP[("XMP sidecars<br/>on the card")]
-      TC[("Thumbnail cache")]
-    end
-    subgraph Sources["Read in place"]
-      PK["PhotoKit<br/>albums, RAW check, locations"]
-      FS["Files / SD card<br/>security-scoped bookmarks"]
-    end
-    R --> LIB
-    G --> LIB
-    L --> LIB
-    PO --> LIB
-    M --> PK
-    LIB <--> SD
-    LIB --> XMP
-    LIB --> PK
-    LIB --> FS
-    G --> TC
-    MK["Apple MapKit tiles<br/>(only network use)"] -.-> M
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.svg">
+  <img src="docs/diagrams/architecture-light.svg" alt="App architecture" width="100%">
+</picture>
 
 ```
 Culler/
@@ -210,12 +130,10 @@ In Xcode, pick your own **Team** under Signing & Capabilities (and your own bund
 ./Scripts/deploy-to-iphone.sh
 ```
 
-```mermaid
-flowchart LR
-    A["project.yml"] -->|"xcodegen generate"| B["Culler.xcodeproj"]
-    B -->|"xcodebuild"| C["Culler.app"]
-    C -->|"devicectl install"| D["iPhone"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/build-dark.svg">
+  <img src="docs/diagrams/build-light.svg" alt="Build and install steps" width="100%">
+</picture>
 
 **Free Apple ID vs. paid program.** A free Apple ID works: installs expire after 7 days (just reinstall; your ratings and projects survive), and the first launch needs **Settings → General → VPN & Device Management → Trust**. The paid Developer Program makes installs last a year.
 
